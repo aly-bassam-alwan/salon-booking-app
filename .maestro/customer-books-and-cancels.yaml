@@ -1,0 +1,67 @@
+# Happy path: a customer books Haircut + Beard with any barber, sees it in
+# My appointments, and cancels it.
+#
+# Needs: the local stack with seed data (npm run db:reset), test accounts
+# (npm run dev:users), and a development build of the app on a simulator or
+# emulator. Run:
+#   maestro test -e EMAIL=customer@dev.local -e PASSWORD=<DEV_USERS_PASSWORD> .maestro
+appId: ${APP_ID || 'com.salonbookingapp.app'}
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: 'Sign in'
+    timeout: 30000
+- tapOn: 'Email'
+- inputText: ${EMAIL}
+- tapOn: 'Password'
+- inputText: ${PASSWORD}
+- hideKeyboard
+- tapOn:
+    text: 'Sign in'
+    index: 1 # the button, not the screen title
+
+# 1. Services: hair + beard = 60 minutes.
+- extendedWaitUntil:
+    visible: 'Haircut.*'
+    timeout: 15000
+- tapOn: 'Haircut, .*'
+- tapOn: 'Beard, .*'
+- assertVisible:
+    id: 'booking-summary'
+    text: '2 services · 1 h · .*'
+- tapOn: 'Next'
+
+# 2. Barber.
+- tapOn: 'Any available barber'
+
+# 3. Time: the first free 30-minute slot of the first day with one.
+- extendedWaitUntil:
+    visible: '.*, available'
+    timeout: 15000
+- tapOn:
+    text: '.*, available'
+    index: 0
+
+# 4. Confirm.
+- assertVisible: 'Haircut'
+- assertVisible: 'Beard'
+- tapOn: 'Book'
+- extendedWaitUntil:
+    visible: "You're booked!"
+    timeout: 15000
+- tapOn: 'View my appointments'
+
+# 5. My appointments → detail → cancel (only offered before the cutoff).
+- tapOn: '.*Haircut, Beard with .*Booked'
+- runFlow:
+    when:
+      visible: 'Cancel appointment'
+    commands:
+      - tapOn: 'Cancel appointment'
+      - tapOn:
+          text: 'Cancel appointment'
+          index: 1 # the confirm dialog's button
+      - extendedWaitUntil:
+          visible: 'Cancelled'
+          timeout: 15000

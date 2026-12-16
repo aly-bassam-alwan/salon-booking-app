@@ -48,6 +48,7 @@ import {
   setWorkingHours,
 } from '@/features/admin/api';
 import { expandTimeOff } from '@/features/admin/logic';
+import { fetchProfile, updateProfile } from '@/features/auth/profile';
 import {
   cancelAppointment,
   fetchAppointment,
@@ -362,6 +363,20 @@ describeIf('app API against a local Supabase stack', () => {
       .single();
     expect(profile?.role).toBe('barber');
     expect((await fetchAllBarbers()).find((b) => b.id === id)?.profileId).toBe(user.id);
+  });
+
+  it('customer: edits their own name and phone, but not their role', async () => {
+    await signInAs('customer');
+    await updateProfile(customerId, { fullName: 'Sam Renamed', phone: '+961 3 000 000' });
+    expect(await fetchProfile(customerId)).toEqual({
+      fullName: 'Sam Renamed',
+      phone: '+961 3 000 000',
+    });
+    const { error } = await supabase
+      .from('profiles')
+      .update({ role: 'admin' })
+      .eq('id', customerId);
+    expect(error?.code).toBe('42501');
   });
 
   it('non-admins cannot invite', async () => {
