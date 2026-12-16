@@ -1,122 +1,99 @@
 import { Redirect, router } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 
-import { FormMessage } from '@/components/form';
+import { Button, FormMessage } from '@/components/form';
 import { ThemedText } from '@/components/themed-text';
-import { Chip, EmptyState, ErrorState, LoadingState, Screen, layout } from '@/components/ui';
-import { Spacing } from '@/constants/theme';
-import { useSalonSettings } from '@/features/settings/use-salon-settings';
-import { useNow } from '@/hooks/use-now';
+import { EmptyState, ErrorState, LoadingState, Screen, layout } from '@/components/ui';
+import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { formatLocalDateLong, formatTime, localDateParts } from '@/lib/format';
+import { formatLocalDateLong, formatTime } from '@/lib/format';
 
-import { selectedServices, useBookingDraft } from '../draft';
-import { useAvailabilityData, useBarbers, useBookingWindow, useServices } from '../queries';
-import { slotsByDate } from '../slots';
+import { useBookingDraft } from '../draft';
+import { useSlotsByDate } from '../use-slots-by-date';
 
-/** Step 3: a date strip (the booking window) and a grid of free start times. */
+const GAP = Spacing.two;
+const MIN_CELL_WIDTH = 76;
+
+/**
+ * How many time buttons fit per row: 3 on a small phone (320 pt), 4 on most
+ * phones, up to 6 on tablets. Large text makes the buttons wider, so fewer fit.
+ */
+export function slotGridColumns(windowWidth: number, fontScale = 1): number {
+  const content = Math.min(windowWidth, MaxContentWidth) - Spacing.three * 2;
+  const cell = MIN_CELL_WIDTH * Math.max(1, fontScale);
+  const fit = Math.floor((content + GAP) / (cell + GAP));
+  return Math.min(6, Math.max(2, fit));
+}
+
+/** Step 4: free start times on the chosen day, as a grid of buttons. */
 export function TimeScreen() {
   const { draft, dispatch } = useBookingDraft();
-  const now = useNow();
-  const settings = useSalonSettings();
-  const services = useServices();
-  const barbers = useBarbers();
-  const bookingWindow = useBookingWindow();
-  const availability = useAvailabilityData();
-  const queries = [settings, services, barbers, bookingWindow, availability];
+  const slots = useSlotsByDate(draft.serviceIds, draft.barber);
+  const { width, fontScale } = useWindowDimensions();
 
   if (draft.serviceIds.length === 0) return <Redirect href="/customer" />;
   if (!draft.barber) return <Redirect href="/customer/barber" />;
+  if (!draft.date) return <Redirect href="/customer/date" />;
 
-  if (queries.some((q) => q.isPending)) {
+  if (slots.status === 'loading') {
     return (
       <Screen>
         <LoadingState label="Finding free times…" />
       </Screen>
     );
   }
-  if (
-    settings.isError ||
-    services.isError ||
-    barbers.isError ||
-    bookingWindow.isError ||
-    availability.isError ||
-    !settings.data ||
-    !services.data ||
-    !barbers.data ||
-    !bookingWindow.data ||
-    !availability.data
-  ) {
+  if (slots.status === 'error') {
     return (
       <Screen>
-        <ErrorState onRetry={() => queries.forEach((q) => void q.refetch())} />
+        <ErrorState onRetry={slots.retry} />
       </Screen>
     );
   }
 
-  const { timezone } = settings.data;
-  const { durationMinutes } = selectedServices(services.data, draft.serviceIds);
-  const byDate = slotsByDate({
-    dates: bookingWindow.data,
-    choice: draft.barber,
-    barberIds: barbers.data.map((b) => b.id),
-    workingHours: availability.data.workingHours,
-    busy: availability.data.busy,
-    durationMinutes,
-    timezone,
-    now,
-    minLeadMinutes: settings.data.minLeadMinutes,
-    slotIntervalMinutes: settings.data.slotIntervalMinutes,
-  });
-
-  // Until the customer picks a date: the first one with a free time.
-  const date =
-    draft.date && byDate.has(draft.date)
-      ? draft.date
-      : (bookingWindow.data.find((d) => (byDate.get(d)?.length ?? 0) > 0) ?? bookingWindow.data[0]);
-  const slots = byDate.get(date) ?? [];
-  const barberName =
-    draft.barber.kind === 'any'
-      ? 'any available barber'
-      : (barbers.data.find((b) => b.id === (draft.barber as { id: string }).id)?.displayName ??
-        'this barber');
+  const date = draft.date;
+  const times = slots.byDate.get(date) ?? [];
+  const columns = slotGridColumns(width, fontScale);
+  const content = Math.min(width, MaxContentWidth) - Spacing.three * 2;
+  const cellWidth = Math.floor((content - GAP * (columns - 1)) / columns);
 
   function pickSlot(slot: Date) {
-    dispatch({ type: 'setDate', date });
     dispatch({ type: 'setSlot', startsAt: slot.toISOString() });
     router.push('/customer/confirm');
   }
 
   return (
-    <Screen refreshing={availability.isRefetching} onRefresh={() => void availability.refetch()}>
+    <Screen refreshing={slots.refreshing} onRefresh={slots.refresh}>
       {draft.notice ? <FormMessage tone="error">{draft.notice}</FormMessage> : null}
-      <ThemedText themeColor="textSecondary">
-        Times for {barberName}, shown in salon time.
-      </ThemedText>
 
-      <DateStrip
-        dates={bookingWindow.data}
-        selected={date}
-        hasSlots={(d) => (byDate.get(d)?.length ?? 0) > 0}
-        onSelect={(d) => dispatch({ type: 'setDate', date: d })}
-      />
+      <View style={layout.between}>
+        <View style={layout.flex}>
+          <ThemedText type="smallBold" accessibilityRole="header">
+            {formatLocalDateLong(date)}
+          </ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            With {slots.barberName} · salon time
+          </ThemedText>
+        </View>
+        <Button title="Change date" variant="secondary" onPress={() => router.back()} />
+      </View>
 
-      <ThemedText type="smallBold" accessibilityRole="header">
-        {formatLocalDateLong(date)}
-      </ThemedText>
-
-      {slots.length === 0 ? (
-        <EmptyState title="No times left on this day." message="Try another date." />
+      {times.length === 0 ? (
+        <EmptyState
+          title="No times available"
+          message="This day is fully booked for what you picked. Another day may have room."
+        >
+          <Button title="Pick another date" onPress={() => router.back()} />
+        </EmptyState>
       ) : (
-        <View style={layout.wrap} testID="slot-grid">
-          {slots.map((slot) => {
-            const label = formatTime(slot, timezone);
+        <View style={styles.grid} testID="slot-grid">
+          {times.map((slot) => {
+            const iso = slot.toISOString();
             return (
-              <Chip
-                key={slot.toISOString()}
-                label={label}
-                accessibilityLabel={`${label}, available`}
-                selected={draft.startsAt === slot.toISOString()}
+              <SlotButton
+                key={iso}
+                label={formatTime(slot, slots.timezone)}
+                width={cellWidth}
+                selected={draft.startsAt === iso}
                 onPress={() => pickSlot(slot)}
               />
             );
@@ -127,69 +104,55 @@ export function TimeScreen() {
   );
 }
 
-function DateStrip({
-  dates,
+function SlotButton({
+  label,
+  width,
   selected,
-  hasSlots,
-  onSelect,
+  onPress,
 }: {
-  dates: readonly string[];
-  selected: string;
-  hasSlots: (date: string) => boolean;
-  onSelect: (date: string) => void;
+  label: string;
+  width: number;
+  selected: boolean;
+  onPress: () => void;
 }) {
   const theme = useTheme();
   return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={styles.strip}
-      accessibilityRole="tablist"
+    <Pressable
+      testID="slot-cell"
+      accessibilityRole="button"
+      accessibilityLabel={`${label}, available`}
+      accessibilityState={{ selected }}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.cell,
+        {
+          width,
+          backgroundColor: selected ? theme.primary : theme.backgroundElement,
+          borderColor: selected ? theme.primary : theme.border,
+          opacity: pressed ? 0.7 : 1,
+        },
+      ]}
     >
-      {dates.map((date) => {
-        const parts = localDateParts(date);
-        const active = date === selected;
-        const open = hasSlots(date);
-        const color = active ? theme.onPrimary : open ? theme.text : theme.textSecondary;
-        return (
-          <Pressable
-            key={date}
-            accessibilityRole="tab"
-            accessibilityLabel={`${formatLocalDateLong(date)}${open ? '' : ', fully booked'}`}
-            accessibilityState={{ selected: active, disabled: !open }}
-            disabled={!open}
-            onPress={() => onSelect(date)}
-            style={[
-              styles.day,
-              {
-                backgroundColor: active ? theme.primary : theme.backgroundElement,
-                opacity: open || active ? 1 : 0.45,
-              },
-            ]}
-          >
-            <ThemedText type="small" style={{ color }}>
-              {parts.weekday}
-            </ThemedText>
-            <ThemedText type="smallBold" style={[styles.dayNumber, { color }]}>
-              {parts.day}
-            </ThemedText>
-            <ThemedText type="small" style={{ color }}>
-              {parts.month}
-            </ThemedText>
-          </Pressable>
-        );
-      })}
-    </ScrollView>
+      <ThemedText
+        type="smallBold"
+        style={{ color: selected ? theme.onPrimary : theme.text }}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+      >
+        {label}
+      </ThemedText>
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  strip: { gap: Spacing.two, paddingVertical: Spacing.one },
-  day: {
-    width: 60,
-    paddingVertical: Spacing.two,
-    borderRadius: Spacing.three,
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP },
+  cell: {
+    minHeight: 48,
+    paddingVertical: Spacing.three - Spacing.one,
+    borderRadius: Spacing.two + Spacing.one,
+    borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
+    justifyContent: 'center',
   },
-  dayNumber: { fontSize: 20, lineHeight: 26 },
 });
