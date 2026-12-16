@@ -1,1 +1,1 @@
-export { PlaceholderScreen as default } from '@/components/placeholder-screen';
+export { AppointmentDetailScreen as default } from '@/features/appointments/screens/appointment-detail-screen';
