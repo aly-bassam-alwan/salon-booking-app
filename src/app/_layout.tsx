@@ -1,23 +1,45 @@
+import { QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useColorScheme } from 'react-native';
 
 import { AuthProvider, useAuth } from '@/features/auth/auth-provider';
+import { createQueryClient, wireReactNativeFocus } from '@/lib/query-client';
 
 // Keep the splash screen up until the stored session (and role) is known,
 // so users never see a flash of the sign-in screen.
 SplashScreen.preventAutoHideAsync();
 
+wireReactNativeFocus();
+
 export default function RootLayout() {
   const colorScheme = useColorScheme();
+  const [queryClient] = useState(() => createQueryClient());
   return (
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <AuthProvider>
-        <RootNavigator />
-      </AuthProvider>
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider>
+          <ClearCacheOnUserChange />
+          <RootNavigator />
+        </AuthProvider>
+      </QueryClientProvider>
     </ThemeProvider>
   );
+}
+
+/** Drop every cached query when the signed-in user changes (or signs out). */
+function ClearCacheOnUserChange() {
+  const queryClient = useQueryClient();
+  const userId = useAuth().session?.user.id ?? null;
+  const previous = useRef(userId);
+  useEffect(() => {
+    if (previous.current !== userId) {
+      previous.current = userId;
+      queryClient.clear();
+    }
+  }, [queryClient, userId]);
+  return null;
 }
 
 /**
