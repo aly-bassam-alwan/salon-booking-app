@@ -1,7 +1,10 @@
 import { Redirect, router } from 'expo-router';
+import { StyleSheet, View } from 'react-native';
 
+import { Avatar } from '@/components/avatar';
 import { ThemedText } from '@/components/themed-text';
 import { Card, EmptyState, ErrorState, LoadingState, Screen } from '@/components/ui';
+import { Spacing } from '@/constants/theme';
 
 import { useBookingDraft, type BarberChoice } from '../draft';
 import { useBarbers } from '../queries';
@@ -15,7 +18,7 @@ export function BarberScreen() {
 
   function choose(barber: BarberChoice) {
     dispatch({ type: 'setBarber', barber });
-    router.push('/customer/time');
+    router.push('/customer/date');
   }
 
   if (barbers.isPending) {
@@ -46,10 +49,15 @@ export function BarberScreen() {
         accessibilityHint="Shows every time at least one barber is free"
         onPress={() => choose({ kind: 'any' })}
       >
-        <ThemedText type="smallBold">Any available barber</ThemedText>
-        <ThemedText themeColor="textSecondary">
-          Most choice of times. We&apos;ll tell you who it is when you book.
-        </ThemedText>
+        <View style={styles.row}>
+          <Avatar name="Any available barber" label="✦" />
+          <View style={styles.text}>
+            <ThemedText type="smallBold">Any available barber</ThemedText>
+            <ThemedText themeColor="textSecondary">
+              Most choice of times. We&apos;ll tell you who it is when you book.
+            </ThemedText>
+          </View>
+        </View>
       </Card>
       {barbers.data.length === 0 ? (
         <EmptyState title="No barbers are taking bookings right now" />
@@ -62,11 +70,25 @@ export function BarberScreen() {
             accessibilityLabel={barber.displayName}
             onPress={() => choose({ kind: 'barber', id: barber.id })}
           >
-            <ThemedText type="smallBold">{barber.displayName}</ThemedText>
-            {barber.bio ? <ThemedText themeColor="textSecondary">{barber.bio}</ThemedText> : null}
+            <View style={styles.row}>
+              <Avatar name={barber.displayName} photoUrl={barber.photoUrl} />
+              <View style={styles.text}>
+                <ThemedText type="smallBold">{barber.displayName}</ThemedText>
+                {barber.bio ? (
+                  <ThemedText themeColor="textSecondary" numberOfLines={2}>
+                    {barber.bio}
+                  </ThemedText>
+                ) : null}
+              </View>
+            </View>
           </Card>
         ))
       )}
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
+  text: { flex: 1, gap: Spacing.half },
+});

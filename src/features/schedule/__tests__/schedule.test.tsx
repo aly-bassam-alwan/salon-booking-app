@@ -150,7 +150,7 @@ describe('ScheduleScreen (barber)', () => {
   it('moves between days and back to today', async () => {
     jest.mocked(fetchSchedule).mockResolvedValue([]);
     await renderWithProviders(
-      <ScheduleScreen title="My schedule" appointmentHref={(id) => `/x/${id}`} />,
+      <ScheduleScreen title="My schedule" appointmentHref={(id) => `/barber/appointment/${id}`} />,
     );
     await screen.findByText('Nothing scheduled');
     await fireEvent.press(screen.getByRole('button', { name: 'Next day' }));
@@ -167,7 +167,7 @@ describe('ScheduleScreen (barber)', () => {
   it('explains when the login is not linked to a barber', async () => {
     jest.mocked(fetchSchedule).mockRejectedValue(new ApiError({ message: 'NOT_ALLOWED' }));
     await renderWithProviders(
-      <ScheduleScreen title="My schedule" appointmentHref={(id) => `/x/${id}`} />,
+      <ScheduleScreen title="My schedule" appointmentHref={(id) => `/barber/appointment/${id}`} />,
     );
     expect(await screen.findByText('No schedule linked to this account')).toBeTruthy();
   });

@@ -352,13 +352,14 @@ src/app/
     forgot-password.tsx
   customer/
     _layout.tsx               # Tabs: Book · My appointments · Profile
-    book/
+    (book)/
       _layout.tsx             # Stack; booking draft kept in context/store
       index.tsx               # 1. Choose services
       barber.tsx              # 2. Choose barber / "Any available"
-      time.tsx                # 3. Date strip (14 days) + time-slot grid
-      confirm.tsx             # 4. Summary + Book button
-      success.tsx             # 5. Booked! (shows assigned barber)
+      date.tsx                # 3. Date strip (booking_window_days days)
+      time.tsx                # 4. Time-slot grid for the chosen day
+      confirm.tsx             # 5. Summary + Book button
+      success.tsx             # 6. Booked! (shows assigned barber)
     appointments/
       index.tsx               # Upcoming / Past segmented list
       [id].tsx                # Detail + Cancel
@@ -384,9 +385,11 @@ src/app/
 
 **Choose services:** checkable list (name, duration, price). A sticky footer shows "2 services · 60 min · $35.00" (formatted in the salon currency) and a **Next** button, disabled until at least one service is picked.
 
-**Choose barber:** an "Any available barber" card at the top, then barber cards (photo, name).
+**Choose barber:** an "Any available barber" card at the top, then barber cards (photo, or a placeholder with the barber's initials when there's no photo; name).
 
-**Date & time:** a horizontal strip of `booking_window_days` days (today first, salon timezone; days with no slots greyed out). Below it, a grid of time buttons in 30-min steps from `getAvailableSlots` (fed by `get_busy_times`). Loading skeleton while fetching. Empty state: "No times left on this day. Try another date." Changing the date refetches.
+**Date:** a horizontal strip of `booking_window_days` days (salon timezone, "Today" labelled; days with no slots greyed out and disabled). Starts on the first day with free times; a footer shows "Monday, January 7 · 5 times free" and **See times**. If the whole window is full, an empty state suggests another barber.
+
+**Time:** the chosen day's free start times as a grid of buttons (30-min steps from `getAvailableSlots`, fed by `get_busy_times`), 3 columns on small phones up to 6 on tablets, fewer with large text. Empty state: "No times available" with **Pick another date**. Busy times are cached and shared with the Date step, and refetched after a booking attempt.
 
 **Confirm:** services (each with duration/price), barber (or "Any available, assigned on booking"), date, start–end time, total duration, total price, optional note, **Book** button. The button is disabled while the request runs to avoid double taps. On `SLOT_UNAVAILABLE`, go back to the time screen with a toast and refreshed slots.
 
