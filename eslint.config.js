@@ -14,6 +14,8 @@ module.exports = defineConfig([
       '.expo/*',
       'expo-env.d.ts',
       'src/types/database.ts',
+      // Deno code (Edge Functions): checked with `deno check`, not the app's toolchain.
+      'supabase/functions/*',
     ],
   },
 ]);

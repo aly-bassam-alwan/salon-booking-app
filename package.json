@@ -73,7 +73,8 @@
     "check": "npm run lint && npm run typecheck && npm run format:check && npm test",
     "db:types": "supabase gen types typescript --schema public > src/types/database.ts",
     "db:test:race": "node scripts/db-race-test.mjs",
-    "dev:users": "node scripts/dev-users.mjs"
+    "dev:users": "node scripts/dev-users.mjs",
+    "test:integration": "SUPABASE_INTEGRATION=1 jest src/__tests__/api.integration.test.ts --testTimeout 60000"
   },
   "private": true,
   "jest": {
