@@ -183,7 +183,23 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "book_appointment":
+            "add_time_off":
+{ Args: { "p_barber_id": string,"p_periods": Json,"p_reason"?: string }; Returns: {
+              "barber_id": string | null,
+"created_at": string,
+"created_by": string | null,
+"ends_at": string,
+"id": string,
+"reason": string | null,
+"starts_at": string
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "time_off"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
+"book_appointment":
 { Args: { "p_barber_id": string,"p_note"?: string,"p_service_ids": (string)[],"p_start_time": string }; Returns: {
               "barber_id": string,
 "cancelled_at": string | null,
@@ -230,13 +246,31 @@ isOneToOne: false
 "current_barber_id":
 { Args: Record<PropertyKey, never>; Returns: string
                            },
+"get_barber_schedule":
+{ Args: { "p_barber_id"?: string,"p_date": string }; Returns: {
+              "barber_id": string,"barber_name": string,"currency": string,"customer_name": string,"customer_note": string,"customer_phone": string,"ends_at": string,"id": string,"kind": string,"reason": string,"services": Json,"starts_at": string,"status": Database["public"]['Enums']["appointment_status"],"total_duration_minutes": number,"total_price_minor": number
+            }[]
+                           },
+"get_booking_window":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "day": string
+            }[]
+                           },
 "get_busy_times":
 { Args: { "p_from"?: string,"p_to"?: string }; Returns: {
               "barber_id": string,"ends_at": string,"starts_at": string
             }[]
                            },
+"get_salon_settings":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "booking_window_days": number,"cancellation_cutoff_minutes": number,"currency": string,"min_lead_minutes": number,"name": string,"phone": string,"slot_interval_minutes": number,"timezone": string,"today": string
+            }[]
+                           },
 "is_admin":
 { Args: Record<PropertyKey, never>; Returns: boolean
+                           },
+"set_working_hours":
+{ Args: { "p_barber_id": string,"p_rows": Json }; Returns: number
                            }
           }
           Enums: {
