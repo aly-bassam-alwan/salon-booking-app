@@ -101,17 +101,15 @@ describe('canCustomerCancel (cutoff from settings)', () => {
 // ------------------------------------------------------------- list screen
 describe('AppointmentsScreen', () => {
   it('shows upcoming appointments in salon time, and past ones with a status', async () => {
-    jest
-      .mocked(fetchMyAppointments)
-      .mockResolvedValue([
-        appt({ id: 'a' }),
-        appt({
-          id: 'b',
-          status: 'cancelled',
-          startsAt: '2030-01-05T08:00:00Z',
-          endsAt: '2030-01-05T08:30:00Z',
-        }),
-      ]);
+    jest.mocked(fetchMyAppointments).mockResolvedValue([
+      appt({ id: 'a' }),
+      appt({
+        id: 'b',
+        status: 'cancelled',
+        startsAt: '2030-01-05T08:00:00Z',
+        endsAt: '2030-01-05T08:30:00Z',
+      }),
+    ]);
     await renderWithProviders(<AppointmentsScreen />);
 
     expect(await screen.findByText('Tue, Jan 8, 10:00–11:00')).toBeTruthy();
