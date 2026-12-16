@@ -1,6 +1,7 @@
 /**
  * Friendly messages for the stable error codes raised by the booking
- * functions in Postgres (book_appointment, cancel_appointment). See SPEC.md §5.
+ * functions in Postgres (book_appointment, cancel_appointment, add_time_off,
+ * set_working_hours). See SPEC.md §5.
  * Numbers in messages come from salon_settings, never from constants here.
  */
 
@@ -17,6 +18,11 @@ export const BOOKING_ERROR_CODES = [
   'NOT_FOUND',
   'NOT_CANCELLABLE',
   'NOT_ALLOWED',
+  // Admin schedule functions (add_time_off, set_working_hours)
+  'TIME_OFF_CONFLICT',
+  'TIME_OFF_OVERLAP',
+  'INVALID_PERIOD',
+  'INVALID_HOURS',
 ] as const;
 
 export type BookingErrorCode = (typeof BOOKING_ERROR_CODES)[number];
@@ -37,6 +43,11 @@ const MESSAGES: Record<BookingErrorCode, (s: MessageSettings) => string> = {
   NOT_FOUND: () => 'That appointment could not be found.',
   NOT_CANCELLABLE: () => 'This appointment can no longer be cancelled.',
   NOT_ALLOWED: () => "You don't have permission to do that.",
+  TIME_OFF_CONFLICT: () =>
+    'This time overlaps existing bookings. Cancel them first, then add the block.',
+  TIME_OFF_OVERLAP: () => 'This overlaps time off that is already blocked.',
+  INVALID_PERIOD: () => 'Please choose an end time after the start time.',
+  INVALID_HOURS: () => 'Please check the hours: each day needs an end after its start.',
 };
 
 const GENERIC_MESSAGE = 'Something went wrong. Please try again.';

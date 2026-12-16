@@ -16,31 +16,37 @@ npm start
 
 ## Scripts
 
-| Command                | What it does                                                 |
-| ---------------------- | ------------------------------------------------------------ |
-| `npm start`            | Start the Expo dev server                                    |
-| `npm test`             | Run Jest tests                                               |
-| `npm run lint`         | Lint with ESLint                                             |
-| `npm run typecheck`    | TypeScript check                                             |
-| `npm run format`       | Format with Prettier                                         |
-| `npm run check`        | Lint + typecheck + format check + tests                      |
-| `npm run db:start`     | Start local Supabase (needs Docker)                          |
-| `npm run db:test`      | Run database (pgTAP) tests                                   |
-| `npm run db:test:race` | Concurrency test: two customers booking "any barber" at once |
-| `npm run dev:users`    | Create local customer / barber / admin test accounts         |
+| Command                    | What it does                                                 |
+| -------------------------- | ------------------------------------------------------------ |
+| `npm start`                | Start the Expo dev server                                    |
+| `npm test`                 | Run Jest tests                                               |
+| `npm run lint`             | Lint with ESLint                                             |
+| `npm run typecheck`        | TypeScript check                                             |
+| `npm run format`           | Format with Prettier                                         |
+| `npm run check`            | Lint + typecheck + format check + tests                      |
+| `npm run db:start`         | Start local Supabase (needs Docker)                          |
+| `npm run db:test`          | Run database (pgTAP) tests                                   |
+| `npm run db:test:race`     | Concurrency test: two customers booking "any barber" at once |
+| `npm run dev:users`        | Create local customer / barber / admin test accounts         |
+| `npm run test:integration` | App data layer against the full local stack (see Testing)    |
+| `npm run db:types`         | Regenerate `src/types/database.ts` after schema changes      |
 
 ## Database
 
 Schema, security and booking rules live in `supabase/migrations/`:
 
-| Migration              | What it adds                                                                                                                |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `extensions_and_enums` | `btree_gist`, role and status enums                                                                                         |
-| `salon_settings`       | Single-row config (timezone, currency, lead time, cutoff, window). This salon: Asia/Beirut, USD                             |
-| `profiles`             | One profile per user, created on sign-up (role = customer)                                                                  |
-| `core_tables`          | Barbers, services, working hours, time off, appointments, and **exclusion constraints that make double-booking impossible** |
-| `rls`                  | Row Level Security on every table                                                                                           |
-| `book_appointment`     | The only way to create a booking                                                                                            |
+| Migration                              | What it adds                                                                                                                |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `extensions_and_enums`                 | `btree_gist`, role and status enums                                                                                         |
+| `salon_settings`                       | Single-row config (timezone, currency, lead time, cutoff, window). This salon: Asia/Beirut, USD                             |
+| `profiles`                             | One profile per user, created on sign-up (role = customer)                                                                  |
+| `core_tables`                          | Barbers, services, working hours, time off, appointments, and **exclusion constraints that make double-booking impossible** |
+| `rls`                                  | Row Level Security on every table                                                                                           |
+| `book_appointment`                     | The only way to create a booking                                                                                            |
+| `cancel_appointment`, `get_busy_times` | Cancelling (with the cutoff), and anonymous busy blocks for computing free slots                                            |
+| `settings_and_window`                  | `get_salon_settings()` and `get_booking_window()`: the app reads every salon setting from here                              |
+| `get_barber_schedule`                  | One day's hours, appointments (with customer name/phone) and time off, for a barber (own) or admin (all)                    |
+| `admin_schedule_functions`             | `add_time_off` (refuses and lists clashing bookings) and `set_working_hours` (atomic replace of a barber's week)            |
 
 Locally, `npm run db:reset` applies everything plus `supabase/seed.sql` (3 barbers, 4 services, Mon–Sat 09:00–19:00), and `npm run db:test` runs the pgTAP tests.
 
@@ -66,6 +72,16 @@ Locally, `npm run db:reset` applies everything plus `supabase/seed.sql` (3 barbe
    where id = (select id from auth.users where email = 'you@example.com');
    ```
 5. Copy the project URL and **anon** key (Settings → API) into `.env`. Never put the service_role key in the app.
+
+### Deploying the Edge Function (barber invites)
+
+Admins link a login to a barber from **Barbers → (barber) → Invite**. That needs the service-role key, so it runs in the `admin-invite-barber` Edge Function, never in the app:
+
+```bash
+npx supabase functions deploy admin-invite-barber
+```
+
+Supabase provides `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` to the function automatically; no secrets to set. It checks the caller is an admin, then either links an existing account or sends an invite email, and makes that profile a barber. Invited barbers set their password with **Forgot password?** on the sign-in screen.
 
 Future schema changes: `npx supabase migration new <name>`, write the SQL, run `npm run db:reset && npm run db:test` locally, then repeat step 2.
 
@@ -168,9 +184,70 @@ Expo Go is free and includes everything auth needs. There's no Apple Developer a
 
 **Store-like testing** of the real `salonbookingapp://` scheme on an iPhone needs an EAS development build. That requires the Apple Developer Program ($99/year), which you'll need for TestFlight and the App Store anyway. EAS builds in the cloud, so no Mac is needed.
 
+## Features
+
+| Who      | What they can do                                                                                                                                                                                                                   |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Customer | Pick services (hair or beard 30 min, both 60 min, plus the rest of the menu), a barber or **any available**, a day and a free 30-minute slot; book; see upcoming/past bookings; cancel before the cutoff, otherwise call the salon |
+| Barber   | Today's agenda (and any other day): appointments with customer name, phone (tap to call) and services, free gaps, time off                                                                                                         |
+| Admin    | Every barber's day; services (add, edit, price, reorder, hide); barbers (profile, weekly hours, time off incl. weekly repeats, invite login); salon settings (timezone, currency, lead time, cutoff, window)                       |
+
+All times are shown in the **salon timezone** (from `salon_settings`), whatever the phone's timezone. Prices are stored in minor units and formatted with `Intl.NumberFormat` in the salon currency.
+
+## Architecture
+
+```
+ Expo app (iOS / Android)                         Supabase
+ ┌──────────────────────────────┐   anon key    ┌──────────────────────────────────────┐
+ │ src/app/  Expo Router routes │ ────────────▶ │ Auth (email + password, PKCE)        │
+ │ src/features/*  screens,     │   PostgREST   │ Postgres                             │
+ │   api.ts (queries + RPCs),   │ ────────────▶ │  - RLS on every table                │
+ │   TanStack Query cache       │               │  - RPCs: book / cancel / schedule …  │
+ │ src/lib/  time, money, errors│   invoke      │  - exclusion constraints (no overlap)│
+ │                              │ ────────────▶ │ Edge Function: admin-invite-barber   │
+ └──────────────────────────────┘               │   (only place with service-role key) │
+                                                └──────────────────────────────────────┘
+```
+
+The app computes **which** slots look free (from working hours and anonymous busy blocks) so the time picker is instant; Postgres decides **whether** a booking may happen.
+
+## How double-booking is prevented
+
+1. **The app never inserts appointments.** `appointments` has no INSERT grant; the only way in is the `book_appointment` RPC.
+2. **`book_appointment` re-checks everything** on the server: services exist and are active, the total duration is a multiple of 30 minutes, the start is on the 30-minute grid, inside the booking window, after the minimum lead time, inside the barber's working hours and not in time off. Prices and durations are copied from the database, not trusted from the app.
+3. **Exclusion constraints make overlaps impossible**, even with two requests in the same millisecond: `exclude using gist (barber_id with =, tstzrange(starts_at, ends_at, '[)') with &&) where (status = 'booked')`. A second constraint stops one customer holding two overlapping bookings.
+4. **"Any available barber"** locks the active barbers in a fixed order (so concurrent "any" bookings queue instead of racing), then picks the free barber with the least booked time that day. Two customers racing for the last slot get different barbers or a clean `SLOT_UNAVAILABLE`; `npm run db:test:race` proves it with two real connections.
+5. **Time off can't hide a booking**: `add_time_off` refuses when it overlaps booked appointments and returns them, so the admin can deal with them first.
+
+## Testing
+
+| Layer              | How                                                                                                                                                                                     |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Database           | pgTAP in `supabase/tests` (`npm run db:test`), plus `npm run db:test:race`                                                                                                              |
+| Logic + screens    | Jest + React Native Testing Library (`npm test`)                                                                                                                                        |
+| App ↔ real backend | `npm run test:integration`: the app's own API modules as customer, admin and barber against the full local stack (`npx supabase start`), including the Edge Function                    |
+| End to end         | Maestro: `.maestro/customer-books-and-cancels.yaml` (sign in → Haircut + Beard → any barber → first slot → book → cancel). Needs a development build, seed data and `npm run dev:users` |
+
+```bash
+maestro test -e EMAIL=customer@dev.local -e PASSWORD=<DEV_USERS_PASSWORD> .maestro
+```
+
+## Builds (EAS)
+
+`eas.json` has three profiles: `development` (dev client), `preview` (internal distribution, Android APK) and `production`.
+
+```bash
+npm install -g eas-cli && eas login
+eas init                                  # links the project, adds the EAS project id
+eas build --profile preview --platform android
+eas build --profile preview --platform ios   # needs an Apple Developer account
+```
+
+Set `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY` as EAS environment variables for each environment. The bundle id / package is `com.salonbookingapp.app` in `app.json`; change it to your own before the first store build.
+
 ## Status
 
-🚧 In development, following the phases in SPEC.md (tracked as GitHub Issues).
+Phases 0–7 of SPEC.md are built and tested; Phase 8 adds account editing, the Maestro flow, EAS config and this documentation. Still to do by hand: run the EAS builds, record screenshots, and run the Maestro flow on a device or simulator. See SPEC.md §11 for open questions.
 
 ## License
 

@@ -10,12 +10,15 @@
     "@hookform/resolvers": "^7.0.9",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@supabase/supabase-js": "^2.119.2",
+    "@tanstack/react-query": "^5.108.7",
     "expo": "~58.1.0",
     "expo-constants": "~58.0.16",
     "expo-crypto": "~58.0.9",
+    "expo-dev-client": "~58.0.22",
     "expo-device": "~58.0.5",
     "expo-font": "~58.0.12",
     "expo-glass-effect": "~58.0.6",
+    "expo-haptics": "~58.0.8",
     "expo-image": "~58.0.19",
     "expo-linking": "~58.0.17",
     "expo-router": "~58.0.33",
@@ -71,7 +74,8 @@
     "check": "npm run lint && npm run typecheck && npm run format:check && npm test",
     "db:types": "supabase gen types typescript --schema public > src/types/database.ts",
     "db:test:race": "node scripts/db-race-test.mjs",
-    "dev:users": "node scripts/dev-users.mjs"
+    "dev:users": "node scripts/dev-users.mjs",
+    "test:integration": "SUPABASE_INTEGRATION=1 jest src/__tests__/api.integration.test.ts --testTimeout 60000"
   },
   "private": true,
   "jest": {

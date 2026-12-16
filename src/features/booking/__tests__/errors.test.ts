@@ -1,3 +1,5 @@
+import { ApiError } from '@/lib/api-error';
+
 import { bookingErrorCode, bookingErrorMessage } from '../errors';
 
 const settings = { minLeadMinutes: 60, bookingWindowDays: 14 };
@@ -48,6 +50,25 @@ describe('bookingErrorMessage', () => {
   it('falls back to a generic message for unknown errors', () => {
     expect(bookingErrorMessage(new Error('network down'), settings)).toBe(
       'Something went wrong. Please try again.',
+    );
+  });
+});
+
+describe('admin schedule errors', () => {
+  it.each([
+    [
+      'TIME_OFF_CONFLICT',
+      'This time overlaps existing bookings. Cancel them first, then add the block.',
+    ],
+    ['TIME_OFF_OVERLAP', 'This overlaps time off that is already blocked.'],
+    ['INVALID_HOURS', 'Please check the hours: each day needs an end after its start.'],
+  ])('maps %s', (code, message) => {
+    expect(bookingErrorMessage({ message: code }, settings)).toBe(message);
+  });
+
+  it('reads codes from ApiError', () => {
+    expect(bookingErrorCode(new ApiError({ message: 'TIME_OFF_CONFLICT', details: '[]' }))).toBe(
+      'TIME_OFF_CONFLICT',
     );
   });
 });
